@@ -173,7 +173,7 @@
       <p id="headerDate">Loading…</p>
     </div>
     <div class="month-total">
-      <span>This month</span>
+      <span>This month <span id="syncStatus" style="font-size:14px;margin-left:4px;cursor:default" title="Sync status">↻</span></span>
       <strong id="monthTotal">₹0</strong>
     </div>
   </div>
@@ -219,9 +219,11 @@
 <div class="toast" id="toast"></div>
 
 <script>
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzQbJZVb9NEAZRa_fcF5lJpzGXXZsISNOq9jvx5kltwWOlRRRM5yZj2OxBdw7e2VTu8/exec';
+
 const CAT = {
   'Food': { color: '#e05c5c', keys: ['food','lunch','dinner','breakfast','chai','coffee','tea','restaurant','zomato','swiggy','blinkit','grocer','grocery','groceries','snack','biryani','pizza','burger','thali','dosa','idli','meal','eat','cafe','bakery','juice','fruit','veg','vegetables','dhaba','mithai','sweet','halwa','samosa','maggi','noodles','ice cream','water bottle'] },
-  'Transport': { color: '#5c9be0', keys: ['uber','ola','rapido','metro','bus','auto','rickshaw','cab','taxi','petrol','fuel','train','railway','flight','bike','ride','transport','toll','parking','rapido','yulu','bounce'] },
+  'Transport': { color: '#5c9be0', keys: ['uber','ola','rapido','metro','bus','auto','rickshaw','cab','taxi','petrol','fuel','train','railway','flight','bike','ride','transport','toll','parking','yulu','bounce'] },
   'Shopping': { color: '#d47fb0', keys: ['amazon','flipkart','myntra','meesho','clothes','shirt','kurta','jeans','shoes','dress','buy','purchase','mall','market','shop','order','saree','dupatta','accessories','watch','bag','purse'] },
   'Bills': { color: '#e0a45c', keys: ['electricity','wifi','internet','jio','airtel','vi','recharge','water','gas','bill','utility','maintenance','rent','emi','insurance','dth','broadband'] },
   'Entertainment': { color: '#9b7fd4', keys: ['netflix','hotstar','prime','spotify','youtube','movie','cinema','pvr','inox','concert','party','game','entertainment','ludo','chess','book'] },
@@ -255,7 +257,10 @@ function parseInput(raw) {
 }
 
 let expenses = [];
-try { expenses = JSON.parse(localStorage.getItem('kharcha_v1') || '[]'); } catch(e) {}
+let syncing = false;
+let online = navigator.onLine;
+let pendingQueue = [];
+try { pendingQueue = JSON.parse(localStorage.getItem('kharcha_pending') || '[]'); } catch(e) {}
 
 let filter = 'all';
 let payMethod = 'UPI';
@@ -266,7 +271,68 @@ function setPayMethod(method, el) {
   el.classList.add('active');
 }
 
-function save() { localStorage.setItem('kharcha_v1', JSON.stringify(expenses)); }
+function saveLocal() { localStorage.setItem('kharcha_v1', JSON.stringify(expenses)); }
+function savePending() { localStorage.setItem('kharcha_pending', JSON.stringify(pendingQueue)); }
+
+function setSyncStatus(status) {
+  const el = document.getElementById('syncStatus');
+  if (!el) return;
+  const icons = { syncing: '↻', ok: '✓', offline: '○', error: '!' };
+  const colors = { syncing: 'var(--muted)', ok: '#5cba8a', offline: 'var(--muted)', error: '#e05c5c' };
+  el.textContent = icons[status] || '?';
+  el.style.color = colors[status] || 'var(--muted)';
+  el.title = { syncing: 'Syncing…', ok: 'Synced', offline: 'Offline — will sync when connected', error: 'Sync error' }[status];
+}
+
+async function pushToSheet(expense) {
+  const d = new Date(expense.date);
+  const dateStr = `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+  const payload = { action: 'add', date: dateStr, description: expense.description, category: expense.category, amount: expense.amount, payMethod: expense.payMethod || 'UPI' };
+  const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
+  if (!res.ok) throw new Error('Sheet error');
+}
+
+async function flushPending() {
+  if (!navigator.onLine || pendingQueue.length === 0) return;
+  setSyncStatus('syncing');
+  const toFlush = [...pendingQueue];
+  for (const exp of toFlush) {
+    try {
+      await pushToSheet(exp);
+      pendingQueue = pendingQueue.filter(e => e.date !== exp.date);
+      savePending();
+    } catch(e) { setSyncStatus('error'); return; }
+  }
+  setSyncStatus('ok');
+}
+
+async function loadFromSheet() {
+  setSyncStatus('syncing');
+  try {
+    const res = await fetch(SCRIPT_URL + '?action=getAll&t=' + Date.now());
+    const rows = await res.json();
+    const header = rows[0] || [];
+    if (rows.length <= 1) { setSyncStatus('ok'); return; }
+    const remote = rows.slice(1).map(r => {
+      const dateRaw = r[0] || '';
+      let iso = new Date().toISOString();
+      const parts = dateRaw.match(/(\d+)\/(\d+)\/(\d+)\s+(\d+):(\d+)/);
+      if (parts) {
+        const [,dd,mm,yyyy,hh,min] = parts;
+        iso = new Date(+yyyy, +mm-1, +dd, +hh, +min).toISOString();
+      }
+      return { date: iso, description: r[1]||'', category: r[2]||'Other', amount: parseFloat(r[3])||0, payMethod: r[4]||'UPI' };
+    }).filter(e => e.amount > 0);
+    expenses = remote.sort((a,b) => new Date(b.date) - new Date(a.date));
+    saveLocal();
+    render();
+    setSyncStatus('ok');
+  } catch(e) {
+    expenses = JSON.parse(localStorage.getItem('kharcha_v1') || '[]');
+    setSyncStatus('offline');
+    render();
+  }
+}
 
 function fmt(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
 
@@ -301,6 +367,9 @@ textarea.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addExpense(); }
 });
 
+window.addEventListener('online', () => { setSyncStatus('syncing'); flushPending().then(() => loadFromSheet()); });
+window.addEventListener('offline', () => setSyncStatus('offline'));
+
 function fillHint(text) {
   textarea.value = text;
   textarea.style.height = 'auto';
@@ -320,24 +389,42 @@ function previewParse() {
   p.innerHTML = `<span style="color:${col};font-size:11px">●</span> <span class="p-tag" style="color:${col}">${fmt(parsed.amount)}</span> <span class="p-tag">${parsed.category}</span> <span class="pay-badge ${payClass}">${parsed.payMethod}</span> <span style="color:var(--muted);font-size:11px">${parsed.description}</span>`;
 }
 
-function addExpense() {
+async function addExpense() {
   const raw = textarea.value;
   const parsed = parseInput(raw);
   if (!parsed) { showToast('Try: "chai 30" or "1200 electricity"'); return; }
   expenses.unshift(parsed);
-  save();
+  saveLocal();
   textarea.value = '';
   textarea.style.height = 'auto';
   document.getElementById('preview').className = 'preview';
   render();
   showToast(`${parsed.description} · ${fmt(parsed.amount)}`);
+  setSyncStatus('syncing');
+  if (navigator.onLine) {
+    try {
+      await pushToSheet(parsed);
+      setSyncStatus('ok');
+    } catch(e) {
+      pendingQueue.push(parsed);
+      savePending();
+      setSyncStatus('error');
+      showToast('Saved locally — will sync when online');
+    }
+  } else {
+    pendingQueue.push(parsed);
+    savePending();
+    setSyncStatus('offline');
+    showToast('Offline — saved locally, will sync later');
+  }
 }
 
 function deleteExpense(i) {
   if (confirm('Delete this entry?')) {
     expenses.splice(i, 1);
-    save();
+    saveLocal();
     render();
+    showToast('Deleted locally. Remove from Google Sheet manually if needed.');
   }
 }
 
@@ -417,6 +504,8 @@ function renderContent() {
       '</div>';
     return;
   }
+
+  const list = getFiltered();
   if (!list.length) {
     area.innerHTML = '<div class="empty"><strong>₹</strong>Nothing here yet.<br/>Type an expense above to start.</div>';
     return;
@@ -467,7 +556,10 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+expenses = JSON.parse(localStorage.getItem('kharcha_v1') || '[]');
 render();
+loadFromSheet();
+if (pendingQueue.length > 0) flushPending();
 </script>
 </body>
 </html>
