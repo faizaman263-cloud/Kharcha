@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Expenses"/>
+<meta name="theme-color" content="#0f0f0f"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<title>Expense Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Fraunces:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #232323;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0ece3;
+    --muted: #7a7670;
+    --accent: #F5C47A;
+    --accent-dim: rgba(245,196,122,0.12);
+    --red: #e05c5c;
+    --green: #5cba8a;
+    --blue: #5c9be0;
+    --purple: #9b7fd4;
+    --pink: #d47fb0;
+    --amber: #e0a45c;
+    --teal: #5cbaba;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; overflow: hidden; }
+
+  .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  /* Header */
+  .header {
+    padding: calc(var(--safe-top) + 14px) 20px 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: flex-end;
+    flex-shrink: 0;
+  }
+  .header-left h1 { font-family: 'Fraunces', serif; font-weight: 300; font-size: 22px; color: var(--accent); letter-spacing: -0.3px; }
+  .header-left p { font-size: 10px; color: var(--muted); margin-top: 2px; letter-spacing: 0.5px; text-transform: uppercase; }
+  .month-total { text-align: right; }
+  .month-total span { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .month-total strong { font-family: 'Fraunces', serif; font-size: 24px; font-weight: 300; color: var(--text); }
+
+  /* Tabs */
+  .tabs {
+    display: flex; background: var(--bg); border-bottom: 1px solid var(--border);
+    flex-shrink: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 1; padding: 10px 4px; font-size: 10px; text-align: center; cursor: pointer;
+    color: var(--muted); border-bottom: 2px solid transparent; letter-spacing: 0.5px; text-transform: uppercase;
+    white-space: nowrap; transition: color 0.2s; font-family: 'DM Mono', monospace; background: none; border-top: none; border-left: none; border-right: none; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Main scroll area */
+  .main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+
+  /* Input section */
+  .input-section { padding: 16px; }
+  .input-wrap { position: relative; }
+  .nat-input {
+    width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 52px 14px 16px; font-size: 15px; color: var(--text); font-family: 'DM Mono', monospace;
+    outline: none; resize: none; line-height: 1.5; min-height: 52px;
+    transition: border-color 0.2s;
+  }
+  .nat-input::placeholder { color: var(--muted); font-size: 13px; }
+  .nat-input:focus { border-color: rgba(245,196,122,0.4); }
+  .add-btn {
+    position: absolute; right: 10px; bottom: 10px;
+    width: 34px; height: 34px; border-radius: 10px; background: var(--accent);
+    border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: #0f0f0f; font-weight: 600; transition: transform 0.1s, opacity 0.2s;
+  }
+  .add-btn:active { transform: scale(0.92); }
+  .add-btn:disabled { opacity: 0.3; }
+
+  /* Preview chip */
+  .preview { display: none; margin-top: 8px; padding: 8px 12px; background: var(--accent-dim);
+    border: 1px solid rgba(245,196,122,0.2); border-radius: 10px;
+    font-size: 12px; color: var(--accent); align-items: center; gap: 8px; flex-wrap: wrap; }
+  .preview.show { display: flex; }
+  .p-tag { background: rgba(245,196,122,0.15); border-radius: 6px; padding: 2px 7px; font-size: 11px; }
+
+  /* Payment method toggle */
+  .pay-row { display: flex; gap: 6px; margin-top: 10px; }
+  .pay-btn { flex: 1; padding: 7px 4px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; font-size: 11px; color: var(--muted); cursor: pointer; font-family: 'DM Mono', monospace;
+    text-align: center; transition: all 0.15s; letter-spacing: 0.3px; }
+  .pay-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+
+  /* Hint pills */
+  .hints { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 4px; scrollbar-width: none; margin-top: 8px; }
+  .hints::-webkit-scrollbar { display: none; }
+  .hint { flex-shrink: 0; padding: 5px 10px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; font-size: 11px; color: var(--muted); cursor: pointer; font-family: 'DM Mono', monospace;
+    transition: border-color 0.15s, color 0.15s; }
+  .hint:active { border-color: var(--accent); color: var(--accent); }
+
+  /* Stats strip */
+  .stats-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 16px; }
+  .stat { background: var(--surface); border-radius: 12px; padding: 12px; }
+  .stat-l { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-v { font-family: 'Fraunces', serif; font-size: 18px; font-weight: 300; color: var(--text); margin-top: 4px; }
+  .stat-s { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  /* Section label */
+  .section-label { padding: 0 16px 8px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+
+  /* Expense rows */
+  .exp-list { padding: 0 16px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .exp-row {
+    display: flex; align-items: center; gap: 10px; padding: 12px;
+    background: var(--surface); border-radius: 12px; border: 1px solid var(--border);
+    position: relative; overflow: hidden;
+  }
+  .exp-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .exp-body { flex: 1; min-width: 0; }
+  .exp-desc { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .exp-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .exp-amt { font-family: 'Fraunces', serif; font-size: 18px; font-weight: 300; flex-shrink: 0; }
+  .exp-del { width: 28px; height: 28px; background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 16px; display: flex; align-items: center; justify-content: center;
+    border-radius: 8px; flex-shrink: 0; }
+  .exp-del:active { background: rgba(224,92,92,0.15); color: var(--red); }
+
+  /* Payment badge */
+  .pay-badge { display: inline-block; font-size: 9px; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: middle; font-weight: 500; letter-spacing: 0.3px; }
+  .pay-upi { background: rgba(92,186,138,0.15); color: #5cba8a; }
+  .pay-cc { background: rgba(155,127,212,0.15); color: #9b7fd4; }
+  .pay-cash { background: rgba(245,196,122,0.15); color: #F5C47A; }
+
+  /* Category bars */
+  .cat-section { padding: 0 16px 16px; }
+  .cat-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .cat-lbl { font-size: 10px; color: var(--muted); width: 72px; flex-shrink: 0; text-transform: uppercase; letter-spacing: 0.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s cubic-bezier(.4,0,.2,1); }
+  .cat-amt { font-size: 11px; color: var(--text); width: 64px; text-align: right; flex-shrink: 0; }
+
+  /* Empty */
+  .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+  .empty strong { display: block; font-family: 'Fraunces', serif; font-size: 32px; font-weight: 300; color: var(--surface2); margin-bottom: 8px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: calc(var(--safe-bot) + 16px); left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 20px;
+    padding: 8px 16px; font-size: 12px; color: var(--text); z-index: 999;
+    transition: transform 0.3s cubic-bezier(.4,0,.2,1), opacity 0.3s; opacity: 0;
+    white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+  /* Bottom safe area spacer */
+  .safe-bot { height: calc(var(--safe-bot) + 8px); flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="header-left">
+      <h1>₹ Kharcha</h1>
+      <p id="headerDate">Loading…</p>
+    </div>
+    <div class="month-total">
+      <span>This month</span>
+      <strong id="monthTotal">₹0</strong>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="setFilter('all',this)">All</button>
+    <button class="tab" onclick="setFilter('today',this)">Today</button>
+    <button class="tab" onclick="setFilter('week',this)">Week</button>
+    <button class="tab" onclick="setFilter('month',this)">Month</button>
+    <button class="tab" onclick="setFilter('cats',this)">By category</button>
+    <button class="tab" onclick="setFilter('pay',this)">By payment</button>
+  </div>
+
+  <div class="main" id="main">
+    <div class="input-section">
+      <div class="input-wrap">
+        <textarea class="nat-input" id="expInput" placeholder="chai 30 · ola 150 · netflix 199 · groceries 800 · doctor 600…" rows="1"></textarea>
+        <button class="add-btn" id="addBtn" onclick="addExpense()">+</button>
+      </div>
+      <div class="preview" id="preview"></div>
+      <div class="pay-row">
+        <button class="pay-btn active" onclick="setPayMethod('UPI',this)">⚡ UPI</button>
+        <button class="pay-btn" onclick="setPayMethod('Credit Card',this)">💳 Credit Card</button>
+        <button class="pay-btn" onclick="setPayMethod('Cash',this)">💵 Cash</button>
+      </div>
+      <div class="hints" id="hints">
+        <span class="hint" onclick="fillHint('chai 30')">chai 30</span>
+        <span class="hint" onclick="fillHint('ola 150')">ola 150</span>
+        <span class="hint" onclick="fillHint('groceries 800')">groceries 800</span>
+        <span class="hint" onclick="fillHint('netflix 199')">netflix 199</span>
+        <span class="hint" onclick="fillHint('doctor 600')">doctor 600</span>
+        <span class="hint" onclick="fillHint('flight 4500')">flight 4500</span>
+        <span class="hint" onclick="fillHint('electricity bill 1200')">electricity 1200</span>
+        <span class="hint" onclick="fillHint('gym 800')">gym 800</span>
+      </div>
+    </div>
+
+    <div class="stats-strip" id="statsStrip"></div>
+    <div id="contentArea"></div>
+    <div class="safe-bot"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const CAT = {
+  'Food': { color: '#e05c5c', keys: ['food','lunch','dinner','breakfast','chai','coffee','tea','restaurant','zomato','swiggy','blinkit','grocer','grocery','groceries','snack','biryani','pizza','burger','thali','dosa','idli','meal','eat','cafe','bakery','juice','fruit','veg','vegetables','dhaba','mithai','sweet','halwa','samosa','maggi','noodles','ice cream','water bottle'] },
+  'Transport': { color: '#5c9be0', keys: ['uber','ola','rapido','metro','bus','auto','rickshaw','cab','taxi','petrol','fuel','train','railway','flight','bike','ride','transport','toll','parking','rapido','yulu','bounce'] },
+  'Shopping': { color: '#d47fb0', keys: ['amazon','flipkart','myntra','meesho','clothes','shirt','kurta','jeans','shoes','dress','buy','purchase','mall','market','shop','order','saree','dupatta','accessories','watch','bag','purse'] },
+  'Bills': { color: '#e0a45c', keys: ['electricity','wifi','internet','jio','airtel','vi','recharge','water','gas','bill','utility','maintenance','rent','emi','insurance','dth','broadband'] },
+  'Entertainment': { color: '#9b7fd4', keys: ['netflix','hotstar','prime','spotify','youtube','movie','cinema','pvr','inox','concert','party','game','entertainment','ludo','chess','book'] },
+  'Health': { color: '#5cba8a', keys: ['doctor','hospital','medicine','pharmacy','medplus','gym','fitness','yoga','health','medical','clinic','test','lab','apollo','diagnostic','tablet','syrup','injection','chemist'] },
+  'Travel': { color: '#5cbaba', keys: ['hotel','resort','booking','trip','tour','holiday','vacation','oyo','mmt','makemytrip','goibibo','airbnb','visa','passport','luggage','suitcase'] },
+  'Other': { color: '#7a7670', keys: [] }
+};
+
+function guessCategory(text) {
+  const t = text.toLowerCase();
+  for (const [cat, { keys }] of Object.entries(CAT)) {
+    if (cat === 'Other') continue;
+    if (keys.some(k => t.includes(k))) return cat;
+  }
+  return 'Other';
+}
+
+function parseInput(raw) {
+  const t = raw.trim();
+  const amtMatch = t.match(/[\d,]+(?:\.\d+)?/);
+  if (!amtMatch) return null;
+  const amount = parseFloat(amtMatch[0].replace(/,/g, ''));
+  if (!amount || amount <= 0) return null;
+  const withoutAmt = t.replace(amtMatch[0], '').replace(/\s+/g, ' ').trim();
+  const catOverride = Object.keys(CAT).find(c => withoutAmt.toLowerCase().includes(c.toLowerCase()));
+  const category = catOverride || guessCategory(t);
+  let description = withoutAmt.replace(/spent|on|for|paid|rs|inr|rupees|₹/gi, '').replace(/\s+/g, ' ').trim();
+  if (!description) description = category;
+  description = description.charAt(0).toUpperCase() + description.slice(1);
+  return { amount, description, category, date: new Date().toISOString(), payMethod };
+}
+
+let expenses = [];
+try { expenses = JSON.parse(localStorage.getItem('kharcha_v1') || '[]'); } catch(e) {}
+
+let filter = 'all';
+let payMethod = 'UPI';
+
+function setPayMethod(method, el) {
+  payMethod = method;
+  document.querySelectorAll('.pay-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function save() { localStorage.setItem('kharcha_v1', JSON.stringify(expenses)); }
+
+function fmt(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+
+function isSameDay(a, b) {
+  const da = new Date(a), db = new Date(b);
+  return da.getDate()===db.getDate() && da.getMonth()===db.getMonth() && da.getFullYear()===db.getFullYear();
+}
+function isThisWeek(d) {
+  const now = new Date(), start = new Date(now);
+  start.setDate(now.getDate()-now.getDay()); start.setHours(0,0,0,0);
+  return new Date(d) >= start;
+}
+function isThisMonth(d) {
+  const now = new Date(), dd = new Date(d);
+  return dd.getMonth()===now.getMonth() && dd.getFullYear()===now.getFullYear();
+}
+
+function getFiltered() {
+  if (filter === 'today') return expenses.filter(e => isSameDay(e.date, new Date()));
+  if (filter === 'week') return expenses.filter(e => isThisWeek(e.date));
+  if (filter === 'month') return expenses.filter(e => isThisMonth(e.date));
+  return expenses;
+}
+
+const textarea = document.getElementById('expInput');
+textarea.addEventListener('input', () => {
+  textarea.style.height = 'auto';
+  textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+  previewParse();
+});
+textarea.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addExpense(); }
+});
+
+function fillHint(text) {
+  textarea.value = text;
+  textarea.style.height = 'auto';
+  previewParse();
+  textarea.focus();
+}
+
+function previewParse() {
+  const p = document.getElementById('preview');
+  const raw = textarea.value;
+  if (!raw.trim()) { p.className = 'preview'; return; }
+  const parsed = parseInput(raw);
+  if (!parsed) { p.className = 'preview'; return; }
+  const col = CAT[parsed.category]?.color || '#888';
+  p.className = 'preview show';
+  const payClass = parsed.payMethod === 'UPI' ? 'pay-upi' : parsed.payMethod === 'Credit Card' ? 'pay-cc' : 'pay-cash';
+  p.innerHTML = `<span style="color:${col};font-size:11px">●</span> <span class="p-tag" style="color:${col}">${fmt(parsed.amount)}</span> <span class="p-tag">${parsed.category}</span> <span class="pay-badge ${payClass}">${parsed.payMethod}</span> <span style="color:var(--muted);font-size:11px">${parsed.description}</span>`;
+}
+
+function addExpense() {
+  const raw = textarea.value;
+  const parsed = parseInput(raw);
+  if (!parsed) { showToast('Try: "chai 30" or "1200 electricity"'); return; }
+  expenses.unshift(parsed);
+  save();
+  textarea.value = '';
+  textarea.style.height = 'auto';
+  document.getElementById('preview').className = 'preview';
+  render();
+  showToast(`${parsed.description} · ${fmt(parsed.amount)}`);
+}
+
+function deleteExpense(i) {
+  if (confirm('Delete this entry?')) {
+    expenses.splice(i, 1);
+    save();
+    render();
+  }
+}
+
+function setFilter(f, el) {
+  filter = f;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+
+function renderHeader() {
+  const now = new Date();
+  document.getElementById('headerDate').textContent = now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const month = expenses.filter(e => isThisMonth(e.date)).reduce((s,e) => s + e.amount, 0);
+  document.getElementById('monthTotal').textContent = fmt(month);
+}
+
+function renderStats() {
+  const now = new Date();
+  const today = expenses.filter(e => isSameDay(e.date, now)).reduce((s,e) => s+e.amount, 0);
+  const todayN = expenses.filter(e => isSameDay(e.date, now)).length;
+  const week = expenses.filter(e => isThisWeek(e.date)).reduce((s,e) => s+e.amount, 0);
+  const weekN = expenses.filter(e => isThisWeek(e.date)).length;
+  const total = expenses.reduce((s,e) => s+e.amount, 0);
+
+  document.getElementById('statsStrip').innerHTML = `
+    <div class="stat"><div class="stat-l">Today</div><div class="stat-v">${fmt(today)}</div><div class="stat-s">${todayN} entries</div></div>
+    <div class="stat"><div class="stat-l">This week</div><div class="stat-v">${fmt(week)}</div><div class="stat-s">${weekN} entries</div></div>
+    <div class="stat"><div class="stat-l">All time</div><div class="stat-v">${fmt(total)}</div><div class="stat-s">${expenses.length} entries</div></div>
+  `;
+}
+
+function renderContent() {
+  const area = document.getElementById('contentArea');
+
+  if (filter === 'cats') {
+    const now = new Date();
+    const monthExp = expenses.filter(e => isThisMonth(e.date));
+    const totals = {};
+    monthExp.forEach(e => { totals[e.category] = (totals[e.category] || 0) + e.amount; });
+    const sorted = Object.entries(totals).sort((a,b) => b[1]-a[1]);
+    const max = sorted[0]?.[1] || 1;
+
+    if (!sorted.length) { area.innerHTML = '<div class="empty"><strong>₹</strong>No data yet.<br/>Add your first expense above.</div>'; return; }
+
+    area.innerHTML = '<div class="section-label">This month by category</div><div class="cat-section">' +
+      sorted.map(([cat, amt]) => {
+        const col = CAT[cat]?.color || '#888';
+        return `<div class="cat-row">
+          <div class="cat-lbl" style="color:${col}">${cat}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(amt/max*100)}%;background:${col}"></div></div>
+          <div class="cat-amt">${fmt(amt)}</div>
+        </div>`;
+      }).join('') +
+      '</div>';
+    return;
+  }
+
+  if (filter === 'pay') {
+    const PAY_COLS = { 'UPI': '#5cba8a', 'Credit Card': '#9b7fd4', 'Cash': '#F5C47A' };
+    const totals = {};
+    expenses.forEach(e => { const m = e.payMethod || 'UPI'; totals[m] = (totals[m] || 0) + e.amount; });
+    const sorted = Object.entries(totals).sort((a,b) => b[1]-a[1]);
+    const max = sorted[0]?.[1] || 1;
+    const grandTotal = sorted.reduce((s,[,v]) => s+v, 0);
+    if (!sorted.length) { area.innerHTML = '<div class="empty"><strong>₹</strong>No data yet.</div>'; return; }
+    area.innerHTML = '<div class="section-label">All time by payment method</div><div class="cat-section">' +
+      sorted.map(([method, amt]) => {
+        const col = PAY_COLS[method] || '#888';
+        const pct = grandTotal ? Math.round(amt/grandTotal*100) : 0;
+        return `<div class="cat-row">
+          <div class="cat-lbl" style="color:${col}">${method}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(amt/max*100)}%;background:${col}"></div></div>
+          <div class="cat-amt">${fmt(amt)} <span style="color:var(--muted);font-size:9px">${pct}%</span></div>
+        </div>`;
+      }).join('') +
+      '</div>';
+    return;
+  }
+  if (!list.length) {
+    area.innerHTML = '<div class="empty"><strong>₹</strong>Nothing here yet.<br/>Type an expense above to start.</div>';
+    return;
+  }
+
+  const label = { all: 'All entries', today: "Today's entries", week: "This week's entries", month: "This month's entries" }[filter];
+
+  let html = `<div class="section-label">${label} · ${fmt(list.reduce((s,e)=>s+e.amount,0))}</div><div class="exp-list">`;
+
+  list.forEach((e, i) => {
+    const realIndex = expenses.indexOf(e);
+    const col = CAT[e.category]?.color || '#888';
+    const d = new Date(e.date);
+    const dateStr = isSameDay(e.date, new Date())
+      ? `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`
+      : `${d.getDate()}/${d.getMonth()+1} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+
+    const payClass = e.payMethod === 'UPI' ? 'pay-upi' : e.payMethod === 'Credit Card' ? 'pay-cc' : e.payMethod === 'Cash' ? 'pay-cash' : 'pay-upi';
+    const payLabel = e.payMethod || 'UPI';
+
+    html += `<div class="exp-row">
+      <div class="exp-dot" style="background:${col}"></div>
+      <div class="exp-body">
+        <div class="exp-desc">${e.description} <span class="pay-badge ${payClass}">${payLabel}</span></div>
+        <div class="exp-meta" style="color:${col}88">${e.category} · ${dateStr}</div>
+      </div>
+      <div class="exp-amt" style="color:${col}">${fmt(e.amount)}</div>
+      <button class="exp-del" onclick="deleteExpense(${realIndex})" title="Delete">×</button>
+    </div>`;
+  });
+
+  html += '</div>';
+  area.innerHTML = html;
+}
+
+function render() { renderHeader(); renderStats(); renderContent(); }
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+render();
+</script>
+</body>
+</html>
